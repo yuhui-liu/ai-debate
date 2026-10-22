@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	_ "modernc.org/sqlite"
 )
@@ -230,6 +231,34 @@ func (a *App) routes() http.Handler {
 			return
 		}
 		respond(w, 201, map[string]string{"id": s.ID})
+	})
+	mux.HandleFunc("PATCH /api/sessions/{id}", func(w http.ResponseWriter, r *http.Request) {
+		var v struct {
+			Title string `json:"title"`
+		}
+		if !decode(w, r, &v) {
+			return
+		}
+		v.Title = strings.TrimSpace(v.Title)
+		if v.Title == "" || utf8.RuneCountInString(v.Title) > 100 {
+			fail(w, 400, "标题须为 1–100 个字符")
+			return
+		}
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		s := a.find(r.PathValue("id"))
+		if s == nil {
+			fail(w, 404, "会话不存在")
+			return
+		}
+		old := s.Title
+		s.Title = v.Title
+		if err := a.save(); err != nil {
+			s.Title = old
+			fail(w, 500, "标题保存失败")
+			return
+		}
+		respond(w, 200, map[string]string{"id": s.ID, "title": s.Title})
 	})
 	mux.HandleFunc("POST /api/sessions/{id}/run", func(w http.ResponseWriter, r *http.Request) {
 		var v struct {

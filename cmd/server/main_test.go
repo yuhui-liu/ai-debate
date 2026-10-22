@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -58,6 +59,80 @@ func setupSession(t *testing.T, a *App, base string) *Session {
 	}
 	return a.state.Sessions[0]
 }
+
+func TestRenameSessionPersists(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.db")
+	a, err := openApp(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.db.Close() })
+	s := setupSession(t, a, "http://example.test/v1")
+	s.Messages = []Message{{Speaker: 0, Text: "existing reply", Status: "complete"}}
+	s.Status = "completed"
+	s.Next = 1
+	want := *s
+	want.Title = "新的标题 💬"
+	other := setupSession(t, a, "http://example.test/v1")
+	beforeOther := *other
+	body, _ := json.Marshal(map[string]string{"title": " \n新的标题 💬\t "})
+	w := call(t, a, "PATCH", "/api/sessions/"+s.ID, string(body))
+	if w.Code != 200 {
+		t.Fatalf("rename: %d %s", w.Code, w.Body.String())
+	}
+	var result map[string]string
+	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil || result["id"] != s.ID || result["title"] != want.Title {
+		t.Fatalf("unexpected rename response: %s", w.Body.String())
+	}
+	if !reflect.DeepEqual(*s, want) || !reflect.DeepEqual(*other, beforeOther) {
+		t.Fatal("rename changed other conversation data")
+	}
+	w = call(t, a, "GET", "/api/state", "")
+	if !strings.Contains(w.Body.String(), want.Title) || strings.Contains(w.Body.String(), "private-") {
+		t.Fatal("state did not expose renamed title safely")
+	}
+	if err := a.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	b, err := openApp(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.db.Close()
+	if !reflect.DeepEqual(*b.find(s.ID), want) || !reflect.DeepEqual(*b.find(other.ID), beforeOther) {
+		t.Fatal("renamed conversation did not survive restart")
+	}
+}
+
+func TestRenameSessionValidation(t *testing.T) {
+	a := testApp(t)
+	s := setupSession(t, a, "http://example.test/v1")
+	for _, body := range []string{`{}`, `{"title":null}`, `{"title":""}`, `{"title":" \t\n　 "}`, `{"title":1}`, `{"title":`, `{"title":"` + strings.Repeat("字", 101) + `"}`} {
+		w := call(t, a, "PATCH", "/api/sessions/"+s.ID, body)
+		if w.Code != 400 || s.Title != "topic" {
+			t.Fatalf("accepted invalid title: %q (%d)", body, w.Code)
+		}
+	}
+	if w := call(t, a, "PATCH", "/api/sessions/missing", `{"title":"new title"}`); w.Code != 404 {
+		t.Fatalf("missing session: got %d", w.Code)
+	}
+	title := strings.Repeat("💬", 100)
+	w := call(t, a, "PATCH", "/api/sessions/"+s.ID, `{"title":"`+title+`"}`)
+	if w.Code != 200 || s.Title != title {
+		t.Fatalf("100 Unicode characters rejected: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestRenameSessionSaveFailure(t *testing.T) {
+	a := testApp(t)
+	s := setupSession(t, a, "http://example.test/v1")
+	a.db.Close()
+	w := call(t, a, "PATCH", "/api/sessions/"+s.ID, `{"title":"new title"}`)
+	if w.Code != 500 || s.Title != "topic" {
+		t.Fatalf("failed save did not retain original title: %d %q", w.Code, s.Title)
+	}
+}
+
 func TestConversationAndContinue(t *testing.T) {
 	var count atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -157,6 +232,9 @@ func TestStopAfterCurrentRequestAndContinue(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
+	if w := call(t, a, "PATCH", "/api/sessions/"+s.ID, `{"title":"Renamed while streaming"}`); w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
 	if w := call(t, a, "POST", "/api/sessions/"+s.ID+"/stop", ""); w.Code != 200 {
 		t.Fatal(w.Body.String())
 	}
@@ -192,6 +270,9 @@ func TestStopAfterCurrentRequestAndContinue(t *testing.T) {
 	defer a.mu.Unlock()
 	if len(s.Messages) != 3 || s.Messages[1].Speaker != 1 || s.Messages[2].Speaker != 0 {
 		t.Fatal("wrong resume order")
+	}
+	if s.Title != "Renamed while streaming" {
+		t.Fatal("streaming or continuing lost renamed title")
 	}
 }
 func TestProtocolErrors(t *testing.T) {

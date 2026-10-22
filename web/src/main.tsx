@@ -8,6 +8,7 @@ import {
   Loader2,
   MessageSquare,
   MessagesSquare,
+  Pencil,
   Plus,
   Settings2,
   Square,
@@ -24,6 +25,7 @@ import {
   DialogDescription,
   DialogFooter,
   DialogClose,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 import {
   Select,
@@ -236,10 +238,34 @@ function App() {
       </aside>
       <main className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b px-4 sm:px-6">
-          <div className="min-w-0">
-            <h1 className="truncate text-base font-semibold">
-              {session?.title || "新的对话"}
-            </h1>
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-1">
+              <h1
+                className="truncate text-base font-semibold"
+                title={session?.title}
+              >
+                {session?.title || "新的对话"}
+              </h1>
+              {session && (
+                <RenameSession
+                  key={session.id}
+                  session={session}
+                  connected={connected}
+                  onSaved={(id, title) =>
+                    setState((current) =>
+                      current
+                        ? {
+                            ...current,
+                            sessions: current.sessions.map((s) =>
+                              s.id === id ? { ...s, title } : s,
+                            ),
+                          }
+                        : current,
+                    )
+                  }
+                />
+              )}
+            </div>
             <p className="text-xs text-muted-foreground">
               两个独立角色，一场持续的对话
             </p>
@@ -554,6 +580,112 @@ function App() {
         />
       )}
     </div>
+  );
+}
+function RenameSession({
+  session,
+  connected,
+  onSaved,
+}: {
+  session: Session;
+  connected: boolean;
+  onSaved: (id: string, title: string) => void;
+}) {
+  const [open, setOpen] = useState(false),
+    [title, setTitle] = useState(session.title),
+    [saving, setSaving] = useState(false),
+    [error, setError] = useState("");
+  const trimmed = title.trim(),
+    length = Array.from(trimmed).length,
+    valid = length > 0 && length <= 100;
+
+  async function save(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (saving || !connected || !valid) return;
+    setSaving(true);
+    setError("");
+    try {
+      const result = await api(`/sessions/${session.id}`, "PATCH", {
+        title: trimmed,
+      });
+      onSaved(result.id, result.title);
+      setOpen(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "标题保存失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (saving) return;
+        if (next) {
+          setTitle(session.title);
+          setError("");
+        }
+        setOpen(next);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-7 shrink-0 text-muted-foreground"
+          aria-label="修改对话标题"
+          title="修改对话标题"
+          disabled={!connected}
+        >
+          <Pencil className="size-3.5" />
+        </Button>
+      </DialogTrigger>
+      <DialogContent showCloseButton={!saving}>
+        <form onSubmit={save} className="space-y-4">
+          <DialogHeader>
+            <DialogTitle>修改对话标题</DialogTitle>
+            <DialogDescription>
+              为这场对话取一个便于查找的名字。
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="session-title">对话标题</Label>
+            <Input
+              id="session-title"
+              value={title}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setError("");
+              }}
+              onFocus={(e) => e.target.select()}
+              disabled={saving}
+              aria-describedby="session-title-hint"
+              aria-invalid={!valid}
+              autoComplete="off"
+            />
+            <p
+              id="session-title-hint"
+              className={`text-xs ${valid ? "text-muted-foreground" : "text-destructive"}`}
+            >
+              {length} / 100 字符 · 标题不能为空
+            </p>
+          </div>
+          {error && <ErrorAlert message={error} />}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline" disabled={saving}>
+                取消
+              </Button>
+            </DialogClose>
+            <Button type="submit" disabled={saving || !connected || !valid}>
+              {saving && <Loader2 className="animate-spin" />}
+              {saving ? "保存中…" : "保存标题"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 function SpeakerAvatar({ speaker }: { speaker: number }) {
