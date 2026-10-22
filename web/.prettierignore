@@ -1,0 +1,3 @@
+# Keep registry-generated files identical to the official CLI output.
+src/components/ui/
+src/lib/utils.ts

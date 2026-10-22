@@ -1,0 +1,20 @@
+{
+  "cliVersion": "4.22.1",
+  "registry": "https://ui.shadcn.com",
+  "style": "new-york",
+  "command": "npx shadcn@4.22.1 add button input textarea dialog select card badge avatar label separator alert --overwrite --yes",
+  "themeSource": "https://ui.shadcn.com/r/colors/neutral.json",
+  "componentSHA256": {
+    "alert.tsx": "d03dcae5cdb63c381c1144ca9a0c49ba0e46466967d7deb94662034042acb034",
+    "avatar.tsx": "f757031690c648e3b115907bff6ded599076ea7245715d32b98dad2bd2153899",
+    "badge.tsx": "13a9380dfff853ee730c14a52df49f22aecd31f40f2998d7c1e7ec458b6e1650",
+    "button.tsx": "79dd6f75f8136394442202d6b8b922fb269eaad0a5dba579397c9d5b41f893bb",
+    "card.tsx": "ef8305b12c3112dab42a4708b41b1ebcc042fa5ab4c20f039da8d45b09ed5059",
+    "dialog.tsx": "dcd488cc5d713da215ce2037efd644f35904df755c70f31534706643db488514",
+    "input.tsx": "0c9457181f6ddc80969bcf854e92c362903a55b6e889fbef3fd85343ecc4af5b",
+    "label.tsx": "344bde38b8531615dbf8e14af3895517c24d8ef6ce56ddeda7e2e6fe4b5d0c00",
+    "select.tsx": "962830436bd0b7ee50e556f0747e277d6a86869ed27d167516346b15f26309d8",
+    "separator.tsx": "7d943e8c309f8d530f25433ffc9167f771e635f2eeb1c3b55fa16955068c1657",
+    "textarea.tsx": "5cafcfeeee29534f449387a16b585f5923d2faab1a0cdc50a874416b175f59ce"
+  }
+}
