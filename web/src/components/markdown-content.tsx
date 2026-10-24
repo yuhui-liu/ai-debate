@@ -1,6 +1,9 @@
 import { memo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
+import remarkLatexMath from "../lib/remark-latex-math";
 
 const components: Components = {
   a: ({ children, href, title }) => (
@@ -24,7 +27,11 @@ export const MarkdownContent = memo(function MarkdownContent({
 }) {
   return (
     <div className="markdown-content min-w-0 text-sm leading-7 [overflow-wrap:anywhere]">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkMath, remarkLatexMath]}
+        rehypePlugins={[[rehypeKatex, { trust: false, maxSize: 20 }]]}
+        components={components}
+      >
         {text}
       </ReactMarkdown>
     </div>

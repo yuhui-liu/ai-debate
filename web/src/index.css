@@ -123,6 +123,14 @@
 
 /* Message typography uses the existing shadcn theme tokens. */
 .markdown-content {
+  & .katex-display {
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-block: 0.25rem;
+    overflow-wrap: normal;
+  }
+
   & > :first-child {
     margin-top: 0;
   }

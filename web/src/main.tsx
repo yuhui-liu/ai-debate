@@ -8,6 +8,8 @@ import {
   Loader2,
   MessageSquare,
   MessagesSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   Plus,
   Settings2,
@@ -47,6 +49,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { MarkdownContent } from "@/components/markdown-content";
+import "katex/dist/katex.min.css";
 import "./index.css";
 
 type Config = {
@@ -89,6 +92,13 @@ async function api(path: string, method = "GET", body?: unknown) {
   return v;
 }
 function App() {
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem("ai-dialogue.sidebar-collapsed") === "true";
+    } catch {
+      return false;
+    }
+  });
   const [state, setState] = useState<State | null>(null),
     [selected, setSelected] = useState<string | null>(null),
     [opening, setOpening] = useState(""),
@@ -105,6 +115,16 @@ function App() {
   const session = state?.sessions.find((s) => s.id === selected),
     stopping = session?.status === "stopping",
     running = session?.status === "running" || stopping;
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "ai-dialogue.sidebar-collapsed",
+        String(sidebarCollapsed),
+      );
+    } catch {
+      // Folding still works when browser storage is unavailable.
+    }
+  }, [sidebarCollapsed]);
   useEffect(() => {
     const events = new EventSource("/api/events");
     events.onmessage = (e) => {
@@ -172,7 +192,10 @@ function App() {
   }
   return (
     <div className="flex h-dvh min-h-0 bg-background text-foreground">
-      <aside className="hidden w-64 shrink-0 flex-col border-r bg-muted/30 md:flex">
+      <aside
+        id="conversation-sidebar"
+        className={`hidden w-64 shrink-0 flex-col border-r bg-muted/30 ${sidebarCollapsed ? "" : "md:flex"}`}
+      >
         <div className="flex h-16 items-center gap-2 border-b px-5 font-semibold">
           <MessagesSquare className="size-5" />
           对谈{" "}
@@ -238,6 +261,19 @@ function App() {
       </aside>
       <main className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b px-4 sm:px-6">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="hidden md:inline-flex"
+            aria-label={sidebarCollapsed ? "展开侧边栏" : "折叠侧边栏"}
+            title={sidebarCollapsed ? "展开侧边栏" : "折叠侧边栏"}
+            aria-expanded={!sidebarCollapsed}
+            aria-controls="conversation-sidebar"
+            onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+          >
+            {sidebarCollapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+          </Button>
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-1">
               <h1
@@ -546,7 +582,7 @@ function App() {
                 ? `正在生成 · 剩余 ${session.remaining} 次发言`
                 : "完整历史作为上下文 · 双方角色设定彼此独立"}
           </p>
-          <div className="md:hidden">
+          <div className={sidebarCollapsed ? "" : "md:hidden"}>
             <Connection connected={connected} />
           </div>
         </div>

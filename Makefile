@@ -8,6 +8,7 @@ build:
 	go build -o bin/ai-dialogue ./cmd/server
 test:
 	go test -race ./...
+	cd web && npm test
 	cd web && npm run build
 run:
 	go run ./cmd/server
