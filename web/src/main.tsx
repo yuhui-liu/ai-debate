@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Check,
+  Download,
   Loader2,
   MessageSquare,
   MessagesSquare,
@@ -49,38 +50,16 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { MarkdownContent } from "@/components/markdown-content";
+import { downloadSession, type ExportFormat } from "@/lib/export-session";
+import {
+  sessionStatusLabels as labels,
+  type Config,
+  type Session,
+  type State,
+} from "@/lib/session";
 import "katex/dist/katex.min.css";
 import "./index.css";
 
-type Config = {
-  baseUrl: string;
-  key?: string;
-  hasKey: boolean;
-  model: string;
-  prompt: string;
-};
-type Message = { speaker: number; text: string; status: string };
-type Session = {
-  id: string;
-  title: string;
-  created: string;
-  configs: [Config, Config];
-  opening: string;
-  messages: Message[];
-  status: string;
-  error: string;
-  next: number;
-  remaining: number;
-};
-type State = { configs: [Config, Config]; sessions: Session[] };
-const labels: Record<string, string> = {
-  idle: "尚未开始",
-  running: "对话进行中",
-  stopping: "等待当前发言完成",
-  stopped: "已暂停",
-  completed: "本轮已完成",
-  error: "需要处理",
-};
 async function api(path: string, method = "GET", body?: unknown) {
   const r = await fetch("/api" + path, {
     method,
@@ -302,7 +281,7 @@ function App() {
                 />
               )}
             </div>
-            <p className="text-xs text-muted-foreground">
+            <p className="truncate text-xs text-muted-foreground">
               两个独立角色，一场持续的对话
             </p>
           </div>
@@ -313,6 +292,7 @@ function App() {
             {running && <Loader2 className="size-3 animate-spin" />}
             {session ? labels[session.status] : "准备就绪"}
           </Badge>
+          {session && <ExportSession key={session.id} session={session} />}
         </header>
         <div className="flex items-center gap-2 border-b p-3 md:hidden">
           <Select
@@ -616,6 +596,84 @@ function App() {
         />
       )}
     </div>
+  );
+}
+function ExportSession({ session }: { session: Session }) {
+  const [open, setOpen] = useState(false),
+    [error, setError] = useState("");
+
+  function download(format: ExportFormat) {
+    try {
+      downloadSession(session, format);
+      setOpen(false);
+    } catch {
+      setError("导出失败，请重试。");
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(value) => {
+        setOpen(value);
+        setError("");
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label="导出对话"
+          title="导出当前对话"
+        >
+          <Download />
+          <span className="hidden sm:inline">导出</span>
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>导出对话</DialogTitle>
+          <DialogDescription>
+            保存当前已收到的对话内容，选择适合你的格式。
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          <Button
+            variant="outline"
+            className="h-auto justify-start py-4 text-left whitespace-normal"
+            aria-label="导出 Markdown"
+            onClick={() => download("markdown")}
+          >
+            <Download />
+            <span className="min-w-0">
+              <span className="block">Markdown (.md)</span>
+              <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                适合阅读与分享，保留代码和公式原文
+              </span>
+            </span>
+          </Button>
+          <Button
+            variant="outline"
+            className="h-auto justify-start py-4 text-left whitespace-normal"
+            aria-label="导出 JSON"
+            onClick={() => download("json")}
+          >
+            <Download />
+            <span className="min-w-0">
+              <span className="block">JSON (.json)</span>
+              <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                结构化保存会话、模型与消息，方便程序读取
+              </span>
+            </span>
+          </Button>
+        </div>
+        <p className="text-xs leading-5 text-muted-foreground">
+          两种格式均不包含 API Key、服务地址和私有角色提示词。
+        </p>
+        {error && <ErrorAlert message={error} />}
+      </DialogContent>
+    </Dialog>
   );
 }
 function RenameSession({
