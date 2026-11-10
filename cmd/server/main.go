@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -159,10 +160,46 @@ func valid(c Config) error {
 	if e != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return errors.New("Base URL 必须是有效的 HTTP(S) 地址，且不含查询参数或认证信息")
 	}
+	if err := keyTransportOK(c); err != nil {
+		return err
+	}
 	if strings.TrimSpace(c.Model) == "" {
 		return errors.New("请填写双方的模型名称")
 	}
 	return nil
+}
+
+// endpointOrigin returns the lower-cased scheme://host[:port] of a Base URL,
+// or "" when it cannot be parsed.
+func endpointOrigin(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	return strings.ToLower(u.Scheme + "://" + u.Host)
+}
+
+// localHost reports whether a host is loopback or on a private network, where
+// plain HTTP is acceptable for local model servers.
+func localHost(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast())
+}
+
+// keyTransportOK refuses to send an API key over plain HTTP to a public host.
+func keyTransportOK(c Config) error {
+	if c.Key == "" {
+		return nil
+	}
+	u, err := url.Parse(strings.TrimSpace(c.BaseURL))
+	if err != nil || u.Scheme != "http" || localHost(u.Hostname()) {
+		return nil
+	}
+	return errors.New("API Key 只能通过 HTTPS 发送；HTTP 仅限本机或局域网地址")
 }
 func (a *App) interrupt(s *Session) {
 	if n := len(s.Messages); n > 0 && s.Messages[n-1].Status == "streaming" {
@@ -193,10 +230,19 @@ func (a *App) routes() http.Handler {
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		for i := range v.Configs {
-			if v.Configs[i].Key == "" {
-				v.Configs[i].Key = a.state.Configs[i].Key
+			// Keep the saved key only for the same scheme and host, so a blank
+			// key field never forwards an old credential to a new endpoint.
+			old := a.state.Configs[i]
+			if v.Configs[i].Key == "" && old.Key != "" {
+				if o := endpointOrigin(v.Configs[i].BaseURL); o != "" && o == endpointOrigin(old.BaseURL) {
+					v.Configs[i].Key = old.Key
+				}
 			}
 			v.Configs[i].HasKey = false
+			if err := keyTransportOK(v.Configs[i]); err != nil {
+				fail(w, 400, err.Error())
+				return
+			}
 		}
 		old := a.state.Configs
 		a.state.Configs = v.Configs
@@ -370,10 +416,17 @@ func (a *App) routes() http.Handler {
 			fail(w, 403, "不允许的来源")
 			return
 		}
-		w.Header().Set("X-Content-Type-Options", "nosniff")
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Content-Security-Policy", contentSecurityPolicy)
 		mux.ServeHTTP(w, r)
 	})
 }
+
+// The UI only needs its own bundle; inline styles cover KaTeX and Radix.
+const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 type ChatMessage struct {
 	Role    string `json:"role"`

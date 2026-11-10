@@ -582,13 +582,16 @@ function App() {
           busy={busy}
           save={() =>
             action(async () => {
-              await api("/config", "PUT", { configs: draft });
+              // Use the server's view: a saved key is dropped when the
+              // Base URL moves to a different scheme or host.
+              const saved: State = await api("/config", "PUT", {
+                configs: draft,
+              });
               setDraft(
-                draft.map((c) => ({
-                  ...c,
-                  key: "",
-                  hasKey: c.hasKey || !!c.key,
-                })) as [Config, Config],
+                saved.configs.map((c) => ({ ...c, key: "" })) as [
+                  Config,
+                  Config,
+                ],
               );
               setSaved(true);
             })
@@ -888,7 +891,9 @@ function ConfigPanel({
                       value={c.key || ""}
                       onChange={(e) => update(i, "key", e.target.value)}
                       placeholder={
-                        c.hasKey ? "已保存 · 留空保持不变" : "本地服务可留空"
+                        c.hasKey
+                          ? "已保存 · 留空保持不变（更换服务地址需重填）"
+                          : "本地服务可留空"
                       }
                     />
                   </div>

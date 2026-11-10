@@ -11,6 +11,16 @@ const components: Components = {
       {children}
     </a>
   ),
+  // Never auto-load model-supplied images: a URL could carry conversation text
+  // to a third party. Show a link the user can choose to open instead.
+  img: ({ src, alt }) =>
+    typeof src === "string" && src ? (
+      <a href={src} target="_blank" rel="noopener noreferrer">
+        [图片{alt ? `：${alt}` : ""}]
+      </a>
+    ) : (
+      <span>[图片{alt ? `：${alt}` : ""}]</span>
+    ),
   table: ({ children }) => (
     <div className="my-4 max-w-full overflow-x-auto rounded-md border">
       <table>{children}</table>
